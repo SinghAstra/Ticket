@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useState } from "react";
+import { useCallback, useEffect, useReducer } from "react";
 import { fetchTickets, updateTicketStatus } from "./api";
 import { initialTicketsState, ticketsReducer } from "./reducer";
 import type { TicketStatus } from "./types";
@@ -11,22 +11,27 @@ function messageOf(error: unknown) {
 
 export function useTickets() {
   const [state, dispatch] = useReducer(ticketsReducer, initialTicketsState);
-  const [loadKey, setLoadKey] = useState(0);
 
-  useEffect(() => {
-    let active = true;
+  const load = useCallback((isActive: () => boolean = () => true) => {
     dispatch({ type: "load/start" });
     fetchTickets()
       .then((tickets) => {
-        if (active) dispatch({ type: "load/success", tickets });
+        if (isActive()) dispatch({ type: "load/success", tickets });
       })
       .catch((error) => {
-        if (active) dispatch({ type: "load/failure", error: messageOf(error) });
+        if (isActive()) {
+          dispatch({ type: "load/failure", error: messageOf(error) });
+        }
       });
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    load(() => active);
     return () => {
       active = false;
     };
-  }, [loadKey]);
+  }, [load]);
 
   const save = useCallback(async (id: number, target: TicketStatus) => {
     dispatch({ type: "save/start", id, target });
@@ -50,7 +55,7 @@ export function useTickets() {
     dispatch({ type: "save/dismiss", id });
   }, []);
 
-  const reload = useCallback(() => setLoadKey((key) => key + 1), []);
+  const reload = useCallback(() => load(), [load]);
 
   return { ...state, save, retry, dismiss, reload };
 }
